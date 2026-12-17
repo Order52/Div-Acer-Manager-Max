@@ -300,7 +300,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var hasKeyboardFeatures = _client.IsFeatureAvailable("backlight_timeout") ||
                                   _client.IsFeatureAvailable("per_zone_mode") ||
                                   _client.IsFeatureAvailable("four_zone_mode") ||
-                                  _client.IsFeatureAvailable("enek5130_hid_rgb") ||
+                                  _client.HasHidKeyboardRgb ||
                                   _client.IsFeatureAvailable("back_logo");
 
         if (keyboardLightingTab != null)
@@ -308,12 +308,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (zoneColorControlPanel != null)
             zoneColorControlPanel.IsVisible = _client.IsFeatureAvailable("per_zone_mode") ||
-                                              _client.IsFeatureAvailable("enek5130_hid_rgb") ||
+                                              _client.HasHidKeyboardRgb ||
                                               AppState.DevMode;
 
         if (keyboardEffectsPanel != null)
             keyboardEffectsPanel.IsVisible = _client.IsFeatureAvailable("four_zone_mode") ||
-                                             _client.IsFeatureAvailable("enek5130_hid_rgb") ||
+                                             _client.HasHidKeyboardRgb ||
                                              AppState.DevMode;
 
         var backLogoControls = nameScope.Find<Border>("BackLogoControls");
@@ -628,7 +628,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool HasKeyboardRgbControl()
     {
-        return _settings.HasFourZoneKb || _client.IsFeatureAvailable("enek5130_hid_rgb");
+        return _settings.HasFourZoneKb || _client.HasHidKeyboardRgb;
     }
 
     private void ApplyPerZoneSettingsToUI()

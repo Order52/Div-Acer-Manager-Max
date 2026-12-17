@@ -54,6 +54,12 @@ public class DAMXClient : IDisposable
     }
 
     /// <summary>
+    ///     The keyboard's RGB is driven over HID by the daemon (ENEK5130, or the PH16-71's per-key USB keyboard)
+    /// </summary>
+    public bool HasHidKeyboardRgb =>
+        IsFeatureAvailable("enek5130_hid_rgb") || IsFeatureAvailable("per_key_hid_rgb");
+
+    /// <summary>
     ///     Connect to the DAMX-Daemon Unix socket
     /// </summary>
     /// <returns>True if connection successful, false otherwise</returns>
@@ -451,7 +457,7 @@ public class DAMXClient : IDisposable
     /// <returns>True if successful</returns>
     public async Task<bool> SetPerZoneModeAsync(string zone1, string zone2, string zone3, string zone4, int brightness)
     {
-        if (!IsFeatureAvailable("per_zone_mode") && !IsFeatureAvailable("enek5130_hid_rgb"))
+        if (!IsFeatureAvailable("per_zone_mode") && !HasHidKeyboardRgb)
         {
             Console.WriteLine("Per-zone keyboard mode is not available on this device");
             return false;
@@ -484,7 +490,7 @@ public class DAMXClient : IDisposable
     public async Task<bool> SetFourZoneModeAsync(int mode, int speed, int brightness, int direction, int red, int green,
         int blue)
     {
-        if (!IsFeatureAvailable("four_zone_mode") && !IsFeatureAvailable("enek5130_hid_rgb"))
+        if (!IsFeatureAvailable("four_zone_mode") && !HasHidKeyboardRgb)
         {
             Console.WriteLine("Four-zone keyboard mode is not available on this device");
             return false;

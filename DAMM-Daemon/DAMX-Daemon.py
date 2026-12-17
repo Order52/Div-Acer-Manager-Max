@@ -24,6 +24,7 @@ from pathlib import Path
 from enum import Enum
 from PowerSourceDetection import PowerSourceDetector 
 import BootLogo
+import PerKeyKeyboard
 from typing import Dict, List, Tuple, Set, Optional
 # from KeyboardMonitor import KeyboardMonitor
 
@@ -136,6 +137,7 @@ class DAMXManager:
         self.base_path = self._get_base_path()
         self.has_four_zone_kb = self._check_four_zone_kb()
         self.enek5130_hid_device = self._find_enek5130_hid_device()
+        self.per_key_hid_device = PerKeyKeyboard.find_device()
         self.current_modprobe_param = self._detect_current_modprobe_param()
 
         # Available features set
@@ -145,6 +147,7 @@ class DAMXManager:
         log.info(f"Base path: {self.base_path}")
         log.info(f"Four-zone keyboard: {'Yes' if self.has_four_zone_kb else 'No'}")
         log.info(f"ENEK5130 HID RGB device: {self.enek5130_hid_device or 'Not found'}")
+        log.info(f"Per-key USB keyboard: {self.per_key_hid_device or 'Not found'}")
         log.info(f"Available features: {', '.join(self.available_features)}")
 
         # Check if paths exist
@@ -524,6 +527,10 @@ class DAMXManager:
         if self.enek5130_hid_device:
             available.add("enek5130_hid_rgb")
 
+        # The PH16-71's per-key USB keyboard, driven directly over hidraw.
+        if self.per_key_hid_device:
+            available.add("per_key_hid_rgb")
+
         return available
 
     def _check_four_zone_kb(self) -> bool:
@@ -708,6 +715,20 @@ class DAMXManager:
             effect, red, green, blue, brightness, hid_speed, direction, 0x0F
         )
 
+    def _set_per_key_keyboard(self, apply, *args) -> bool:
+        """Run a PerKeyKeyboard setter on the keyboard, finding it again if its hidraw number changed."""
+        device = PerKeyKeyboard.find_device()
+        if not device:
+            log.error("Per-key USB keyboard not found")
+            return False
+        self.per_key_hid_device = device
+        try:
+            apply(device, *args)
+            return True
+        except OSError as e:
+            log.error(f"Failed to set the per-key USB keyboard via {device}: {e}")
+            return False
+
     def get_thermal_profile(self) -> str:
         """Get current thermal profile"""
         if "thermal_profile" not in self.available_features:
@@ -890,7 +911,7 @@ class DAMXManager:
             zone1-zone4: RGB hex values (e.g., "4287f5")
             brightness: 0-100
         """
-        if not ({"per_zone_mode", "enek5130_hid_rgb"} & self.available_features):
+        if not ({"per_zone_mode", "enek5130_hid_rgb", "per_key_hid_rgb"} & self.available_features):
             return False
 
         # Validate hex values
@@ -911,6 +932,11 @@ class DAMXManager:
             return False
 
         value = f"{zone1},{zone2},{zone3},{zone4},{brightness}\n"
+
+        # This keyboard ignores the WMI calls behind per_zone_mode, so there is no fallback to sysfs.
+        if self.per_key_hid_device:
+            colors = [tuple(bytes.fromhex(zone)) for zone in (zone1, zone2, zone3, zone4)]
+            return self._set_per_key_keyboard(PerKeyKeyboard.set_zones, colors, brightness)
 
         if self.enek5130_hid_device:
             if self._set_enek5130_per_zone_color([zone1, zone2, zone3, zone4], brightness):
@@ -939,7 +965,7 @@ class DAMXManager:
             direction: 1-2 (1=right to left, 2=left to right)
             red, green, blue: 0-255 (RGB color values)
         """
-        if not ({"four_zone_mode", "enek5130_hid_rgb"} & self.available_features):
+        if not ({"four_zone_mode", "enek5130_hid_rgb", "per_key_hid_rgb"} & self.available_features):
             return False
 
         # Validate values
@@ -964,6 +990,10 @@ class DAMXManager:
             return False
 
         value = f"{mode},{speed},{brightness},{direction},{red},{green},{blue}\n"
+
+        if self.per_key_hid_device:
+            return self._set_per_key_keyboard(
+                PerKeyKeyboard.set_effect, mode, speed, brightness, direction, red, green, blue)
 
         if self.enek5130_hid_device:
             if mode == 0:
@@ -1380,7 +1410,7 @@ class DaemonServer:
 
             elif command == "set_per_zone_mode":
                 # Check if feature is available
-                if not ({"per_zone_mode", "enek5130_hid_rgb"} & self.manager.available_features):
+                if not ({"per_zone_mode", "enek5130_hid_rgb", "per_key_hid_rgb"} & self.manager.available_features):
                     return {
                         "success": False,
                         "error": "Per-zone keyboard mode is not supported on this device"
@@ -1406,7 +1436,7 @@ class DaemonServer:
 
             elif command == "set_four_zone_mode":
                 # Check if feature is available
-                if not ({"four_zone_mode", "enek5130_hid_rgb"} & self.manager.available_features):
+                if not ({"four_zone_mode", "enek5130_hid_rgb", "per_key_hid_rgb"} & self.manager.available_features):
                     return {
                         "success": False,
                         "error": "Four-zone keyboard mode is not supported on this device"
